@@ -1,0 +1,56 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  chromadb:
+    image: chromadb/chroma:latest
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma-data:/chroma/chroma
+
+  plausible-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: plausible
+      POSTGRES_USER: plausible
+      POSTGRES_DB: plausible
+    volumes:
+      - plausible-db:/var/lib/postgresql/data
+
+  plausible-events-db:
+    image: clickhouse/clickhouse-server:24-alpine
+    volumes:
+      - plausible-events:/var/lib/clickhouse
+
+  plausible:
+    image: plausible/analytics:latest
+    depends_on:
+      - plausible-db
+      - plausible-events-db
+    ports:
+      - "8001:8000"
+    environment:
+      BASE_URL: http://localhost:8001
+      SECRET_KEY_BASE: local_dev_secret_key_base_replace_for_production
+      DATABASE_URL: postgres://plausible:plausible@plausible-db:5432/plausible
+      CLICKHOUSE_DATABASE_URL: http://plausible-events-db:8123/plausible_events_db
+      DISABLE_REGISTRATION: "false"
+
+  worker:
+    build: .
+    command: python -m packages.cli.main --help
+    env_file: .env.example
+    depends_on:
+      - redis
+      - chromadb
+    volumes:
+      - .:/app
+    working_dir: /app
+
+volumes:
+  chroma-data:
+  plausible-db:
+  plausible-events:
